@@ -82,7 +82,10 @@
     const headers = { 'Content-Type': 'application/json' };
     if (wsToken) headers['Authorization'] = 'Bearer ' + wsToken;
     const r = await fetch(path, { ...opts, headers: { ...headers, ...(opts.headers || {}) } });
-    if (r.status === 401) {
+    // 401 на самих формах входа — это неверный пароль, а не истёкшая сессия:
+    // показываем текст сервера, иначе пользователь видит «session expired».
+    const isAuthCall = path.startsWith('/api/v1/auth/');
+    if (r.status === 401 && !isAuthCall) {
       authed = false;
       wsToken = '';
       sessionStorage.removeItem('ksid');
@@ -142,9 +145,9 @@
         <div id="login-form">
           <form id="form-login">
             <label>Email</label>
-            <input type="email" id="le-mail" placeholder="you@example.com" required>
+            <input type="email" id="le-mail" placeholder="you@example.com" autocomplete="username" required>
             <label>Пароль</label>
-            <input type="password" id="le-pass" placeholder="Минимум 6 символов" required>
+            <input type="password" id="le-pass" placeholder="Минимум 6 символов" autocomplete="current-password" required>
             <button class="btn" type="submit">Войти</button>
             <p class="note">Ещё нет аккаунта? <a class="link" onclick="showRegisterForm()">Зарегистрироваться</a></p>
             <div class="err" id="le-err"></div>
@@ -153,11 +156,11 @@
         <div id="register-form" style="display:none">
           <form id="form-register">
             <label>Email</label>
-            <input type="email" id="re-email" placeholder="you@example.com" required>
+            <input type="email" id="re-email" placeholder="you@example.com" autocomplete="username" required>
             <label>Пароль</label>
-            <input type="password" id="re-pass" placeholder="Минимум 6 символов" required>
+            <input type="password" id="re-pass" placeholder="Минимум 6 символов" autocomplete="new-password" required>
             <label>Повтор пароля</label>
-            <input type="password" id="re-pass2" placeholder="Ещё раз пароль" required>
+            <input type="password" id="re-pass2" placeholder="Ещё раз пароль" autocomplete="new-password" required>
             <label>Промокод / Реферальный код</label>
             <input type="text" id="re-ref" placeholder="по желанию">
             <button class="btn" type="submit">Создать аккаунт</button>
@@ -186,7 +189,7 @@
     const pass = document.getElementById('le-pass').value;
     const err = document.getElementById('le-err');
     try {
-      const data = await api('/api/v1/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
+      const data = await api('/api/v1/auth/login', { method: 'POST', body: JSON.stringify({ email, password: pass }) });
       authed = true;
       if (data.token) {
         wsToken = data.token;
@@ -475,7 +478,7 @@
       const pass = document.getElementById('sc-pass').value;
       const err = document.getElementById('sc-err');
       try {
-        await api('/api/v1/auth/set-credentials', { method: 'POST', body: JSON.stringify({ email, password }) });
+        await api('/api/v1/auth/set-credentials', { method: 'POST', body: JSON.stringify({ email, password: pass }) });
         toast('Email и пароль сохранены');
         await loadMe();
         render();

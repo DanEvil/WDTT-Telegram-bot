@@ -100,6 +100,88 @@ async def _update_user_email_and_password(
         )
 
 
+# ---------- совместимость со старым входом (/login, таблица site_users) ----------
+
+_SITE_LEGACY_ITERATIONS = 100_000
+
+
+def _check_legacy_password(password: str, stored: str) -> bool:
+    """Проверить пароль в формате старых страниц: ``<salt_hex>:<hash_hex>``."""
+    import hashlib
+    import hmac
+
+    try:
+        salt, hex_hash = str(stored or "").split(":", 1)
+    except (ValueError, AttributeError):
+        return False
+    if not salt or not hex_hash:
+        return False
+    calc = hashlib.pbkdf2_hmac(
+        "sha256", password.encode("utf-8"), salt.encode("utf-8"),
+        _SITE_LEGACY_ITERATIONS,
+    )
+    return hmac.compare_digest(calc.hex(), hex_hash)
+
+
+async def _legacy_site_user(email: str) -> dict | None:
+    async with db.conn() as conn:
+        cur = await conn.execute(
+            "SELECT * FROM site_users WHERE lower(email) = ?", (email,)
+        )
+        row = await cur.fetchone()
+        return dict(row) if row else None
+
+
+async def _adopt_legacy_site_user(email: str, password: str) -> dict | None:
+    """Впустить в кабинет паролем, который был задан на старой странице /login.
+
+    Аккаунты сайта исторически жили в двух таблицах: ``site_users`` (страницы
+    на aiohttp) и ``customers`` (Mini App и JSON-API). Один и тот же email мог
+    получить два разных пароля. Здесь пароль из ``site_users`` принимается и
+    переносится в ``customers``, чтобы дальше обе точки входа совпадали.
+    Возвращает строку ``customers`` либо ``None``.
+    """
+    site_user = await _legacy_site_user(email)
+    if not site_user or not _check_legacy_password(
+        password, site_user.get("password_hash") or ""
+    ):
+        return None
+
+    telegram_id = site_user.get("telegram_id")
+    customer = await _get_user_by_email(email)
+    if customer is None and telegram_id:
+        customer = await _get_user_by_telegram_id(int(telegram_id))
+
+    new_hash = hash_password(password)
+    if customer is not None:
+        async with db.conn() as conn:
+            await conn.execute(
+                "UPDATE customers SET email = ?, password_hash = ?, "
+                "is_email_verified = 1 WHERE telegram_id = ?",
+                (email, new_hash, int(customer["telegram_id"])),
+            )
+        return await _get_user_by_email(email)
+
+    async with db.conn() as conn:
+        cur = await conn.execute(
+            """
+            INSERT INTO customers
+                (telegram_id, email, password_hash, is_email_verified,
+                 expires_at, plan_id, created_at, sub_token)
+            VALUES (?, ?, ?, 1, 0, NULL, ?, ?)
+            """,
+            (
+                int(telegram_id) if telegram_id else None,
+                email,
+                new_hash,
+                int(time.time()),
+                secrets.token_urlsafe(24),
+            ),
+        )
+        new_id = cur.lastrowid
+    return await _get_user_by_id(int(new_id))
+
+
 async def _account_has_history(user_id: int) -> bool:
     """Есть ли у аккаунта оплаты, триалы или оплаченный срок.
 
@@ -212,6 +294,13 @@ async def auth_register(
             status_code=409, detail="Пользователь с таким email уже существует"
         )
 
+    if await _legacy_site_user(email):
+        raise HTTPException(
+            status_code=409,
+            detail="Этот email уже зарегистрирован на сайте — войдите с паролем, "
+                   "который вы задавали раньше.",
+        )
+
     password_hash = hash_password(password)
 
     now = int(time.time())
@@ -259,12 +348,14 @@ async def auth_login(
     password = payload.password
 
     user = await _get_user_by_email(email)
-    if not user or not user.get("password_hash"):
-        raise HTTPException(
-            status_code=401, detail="Неверный email или пароль"
-        )
-
-    if not verify_password(password, user["password_hash"]):
+    ok = bool(
+        user
+        and user.get("password_hash")
+        and verify_password(password, user["password_hash"])
+    )
+    if not ok:
+        user = await _adopt_legacy_site_user(email, password)
+    if not user:
         raise HTTPException(
             status_code=401, detail="Неверный email или пароль"
         )

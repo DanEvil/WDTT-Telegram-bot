@@ -173,6 +173,83 @@ def _check_password(password: str, stored: str) -> bool:
     except (ValueError, AttributeError):
         return False
 
+
+async def _customer_by_email(email: str) -> dict | None:
+    async with db_conn() as db:
+        cur = await db.execute(
+            "SELECT * FROM customers WHERE lower(email) = ?", (email,)
+        )
+        row = await cur.fetchone()
+        return dict(row) if row else None
+
+
+async def _customer_password_ok(email: str, password: str) -> dict | None:
+    """Проверить пароль из канонической таблицы customers (Mini App / JSON-API)."""
+    from app.core.security import verify_password as _verify_customer_password
+
+    customer = await _customer_by_email(email)
+    if not customer or not customer.get("password_hash"):
+        return None
+    return customer if _verify_customer_password(password, customer["password_hash"]) else None
+
+
+async def _ensure_site_user_for_customer(
+    customer: dict, email: str, password: str
+) -> dict:
+    """Завести (или обновить) запись site_users под пароль из customers.
+
+    Старые страницы хранят пароль в своём формате, поэтому после успешного
+    входа через кабинет он перезаписывается тем же значением — иначе один и
+    тот же email принимал бы разные пароли на разных страницах.
+    """
+    tg = customer.get("telegram_id")
+    tg_id = int(tg) if tg else None
+    site_user = await get_site_user_by_email(email)
+    if site_user:
+        async with db_conn() as db:
+            await db.execute(
+                "UPDATE site_users SET password_hash = ? WHERE id = ?",
+                (_hash_password(password), int(site_user["id"])),
+            )
+        return dict(site_user)
+
+    if tg_id:
+        async with db_conn() as db:
+            cur = await db.execute(
+                "SELECT * FROM site_users WHERE telegram_id = ?", (tg_id,)
+            )
+            row = await cur.fetchone()
+        if row:
+            site_user = dict(row)
+            async with db_conn() as db:
+                await db.execute(
+                    "UPDATE site_users SET email = ?, password_hash = ? WHERE id = ?",
+                    (email, _hash_password(password), int(site_user["id"])),
+                )
+            site_user["email"] = email
+            return site_user
+
+    referral_code = generate_referral_code()
+    username = (email.split("@")[0] or email)[:64]
+    async with db_conn() as db:
+        cur = await db.execute(
+            "INSERT INTO site_users (email, username, password_hash, telegram_id, "
+            "referral_code, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
+            (
+                email, username, _hash_password(password), tg_id,
+                referral_code, int(time.time()),
+            ),
+        )
+        row = await cur.fetchone()
+        site_user_id = int(row["id"] if row else cur.lastrowid)
+    return {
+        "id": site_user_id,
+        "email": email,
+        "username": username,
+        "telegram_id": tg_id,
+        "referral_code": referral_code,
+    }
+
 # ---------- сессия сайта ----------
 
 _get_site_session = _get_session
@@ -518,6 +595,8 @@ async def handle_register_post(request: web.Request) -> web.Response:
     existing = await get_site_user_by_email(email)
     if existing:
         return web.Response(text=_page("Ошибка", "<p class='err'>Пользователь с таким email уже существует.</p><a href='/login'>Войти</a>"), content_type="text/html")
+    if await _customer_by_email(email):
+        return web.Response(text=_page("Ошибка", "<p class='err'>Пользователь с таким email уже существует.</p><a href='/login'>Войти</a>"), content_type="text/html")
     referral_code = generate_referral_code()
     async with db_conn() as db:
         cur = await db.execute(
@@ -555,8 +634,16 @@ async def handle_login_post(request: web.Request) -> web.Response:
         return web.Response(text=_page("Ошибка", "<p class='err'>Некорректный email.</p><a href='/login'>Назад</a>"), content_type="text/html")
     await init_db()
     site_user = await get_site_user_by_email(email)
-    if not site_user or not _check_password(password, site_user["password_hash"]):
-        return web.Response(text=_page("Ошибка", "<p class='err'>Неверный email или пароль.</p><a href='/login'>Попробовать снова</a>"), content_type="text/html")
+    password_ok = bool(
+        site_user
+        and site_user.get("password_hash")
+        and _check_password(password, site_user["password_hash"])
+    )
+    if not password_ok:
+        customer = await _customer_password_ok(email, password)
+        if not customer:
+            return web.Response(text=_page("Ошибка", "<p class='err'>Неверный email или пароль.</p><a href='/login'>Попробовать снова</a>"), content_type="text/html")
+        site_user = await _ensure_site_user_for_customer(customer, email, password)
     response = web.HTTPFound("/profile")
     await set_site_session(response, site_user)
     return response
