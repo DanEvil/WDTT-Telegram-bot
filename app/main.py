@@ -369,6 +369,15 @@ async def smart_subscription(token: str, request: Request):
         meta=meta,
     )
     headers = _subscription_headers(config.BRAND_NAME, customer.get("expires_at", 0))
+    if platform == "android":
+        # Приложения, которые не работают под VPN (банки, Ozon, WB, MAX,
+        # Госуслуги), клиент выводит из туннеля: Happ/Incy per-app-proxy.
+        from app.services import sub_generator as _sub_generator
+
+        headers["per-app-proxy-mode"] = "bypass"
+        headers["per-app-proxy-list"] = ",".join(
+            _sub_generator.android_vpn_bypass_packages(config)
+        )
     wdtt_link = str(meta.get("wdtt_link") or "").strip()
     if wdtt_link.startswith("wdtt://"):
         headers["X-WDTT-Link"] = _wdtt_link_header(wdtt_link)

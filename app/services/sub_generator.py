@@ -502,6 +502,33 @@ ANDROID_RU_PACKAGES = [
     "ru.vtb24.mobilebanking.android",
 ]
 
+# Приложения, которые не работают под включённым VPN: банки ищут VPN-транспорт,
+# маркетплейсы и MAX режут доступ по нему. Их трафик идёт мимо туннеля.
+# Пакеты подтверждены по RuStore; лишний/неизвестный пакет безвреден —
+# Android просто не найдёт его при установке VPN.
+ANDROID_VPN_BYPASS_PACKAGES = [
+    # маркетплейсы
+    "ru.ozon.app.android",
+    "com.wildberries.ru",
+    "com.avito.android",
+    # MAX (VK)
+    "ru.oneme.app",
+    # госуслуги
+    "ru.gosuslugi.gosuslugi",
+    # банки
+    "ru.sberbankmobile",
+    "com.idamob.tinkoff.android",
+    "ru.alfabank.mobile.android",
+    "ru.vtb24.mobilebanking.android",
+    "ru.raiffeisennews",
+    "ru.mtsbank.mobile",
+    "ru.gazprombank.android.mobilebank",
+    "ru.pochta.bank",
+    "ru.sovcombank.mobile",
+    "ru.rosbank.android",
+    "ru.openbank.mobile",
+]
+
 
 def detect_platform(user_agent: str | None) -> str:
     ua = (user_agent or "").lower()
@@ -536,6 +563,21 @@ def detect_platform(user_agent: str | None) -> str:
 def _cfg_get(cfg: Any, name: str, default: Any = "") -> Any:
     value = getattr(cfg, name, default)
     return default if value in (None, "") else value
+
+
+def android_vpn_bypass_packages(cfg: Any = None) -> list[str]:
+    """Пакеты, которые приложение выводит из туннеля (per-app-proxy bypass).
+
+    Список приходит в подписке HTTP-заголовками `per-app-proxy-mode: bypass` и
+    `per-app-proxy-list`; клиент применяет его к VpnService и выключает эти
+    приложения из туннеля. ANDROID_VPN_BYPASS дополняет базовый список без
+    пересборки APK.
+    """
+    extra = str(_cfg_get(cfg, "ANDROID_VPN_BYPASS", "") or "").strip()
+    if not extra:
+        return list(ANDROID_VPN_BYPASS_PACKAGES)
+    added = [item.strip() for item in extra.replace(";", ",").split(",") if item.strip()]
+    return list(dict.fromkeys(list(ANDROID_VPN_BYPASS_PACKAGES) + added))
 
 
 def _test_url(cfg: Any) -> str:
@@ -1648,6 +1690,8 @@ def build_smart_subscription(
     if custom:
         route_rules.append({"domain_suffix": custom, "outbound": "direct"})
     if android:
+        # Банки/маркетплейсы/MAX не терпят VPN: их трафик вне туннеля.
+        route_rules.append({"package_name": android_vpn_bypass_packages(cfg), "outbound": "direct"})
         route_rules.append({"package_name": ANDROID_RU_PACKAGES, "outbound": ru_route})
 
     warp_tag = next(
@@ -1792,6 +1836,8 @@ def build_smart_subscription(
     if custom:
         route_rules.append({"domain_suffix": custom, "outbound": "direct"})
     if android:
+        # Банки/маркетплейсы/MAX не терпят VPN: их трафик вне туннеля.
+        route_rules.append({"package_name": android_vpn_bypass_packages(cfg), "outbound": "direct"})
         route_rules.append({"package_name": ANDROID_RU_PACKAGES, "outbound": ru_route})
 
     # Нейросети через warp-clean, если нода его предоставила.

@@ -402,6 +402,10 @@ SUB_RULESET_BASE = os.getenv("SUB_RULESET_BASE", "").strip()
 
 EXTRA_SINGBOX_OUTBOUNDS = os.getenv("EXTRA_SINGBOX_OUTBOUNDS", "").strip()
 
+# Дополнительные Android-пакеты, которые приложение выводит из туннеля помимо
+# встроенного списка (банки, Ozon, WB, MAX, Госуслуги). Через запятую.
+ANDROID_VPN_BYPASS = os.getenv("ANDROID_VPN_BYPASS", "").strip()
+
 # RU-выход: отдельная нода с российским IP. Клиенты получают локацию
 # «Россия», российские домены уходят через неё, остальное — обычным маршрутом.
 # Пока RU_EXIT_ENABLED выключен, поведение подписки не меняется.
