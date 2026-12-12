@@ -510,10 +510,13 @@ ANDROID_VPN_BYPASS_PACKAGES = [
     # маркетплейсы
     "ru.ozon.app.android",
     "com.wildberries.ru",
+    "ru.wildberries.bank",
     "com.avito.android",
+    "ru.yandex.market",
     # MAX (VK)
     "ru.oneme.app",
-    # госуслуги
+    # Госуслуги: в RuStore пакет ru.rostel, в Google Play — ru.gosuslugi.gosuslugi
+    "ru.rostel",
     "ru.gosuslugi.gosuslugi",
     # банки
     "ru.sberbankmobile",
@@ -522,9 +525,14 @@ ANDROID_VPN_BYPASS_PACKAGES = [
     "ru.vtb24.mobilebanking.android",
     "ru.raiffeisennews",
     "ru.mtsbank.mobile",
+    "mtsit.com.finservice",
+    "ru.gazprombank.android.mobilebank.app",
     "ru.gazprombank.android.mobilebank",
     "ru.pochta.bank",
+    "halva.bank.online",
     "ru.sovcombank.mobile",
+    "ru.rshb.dbo",
+    "ru.otpbank.mobile",
     "ru.rosbank.android",
     "ru.openbank.mobile",
 ]

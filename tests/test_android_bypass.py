@@ -40,6 +40,8 @@ def test_bypass_list_covers_banks_marketplaces_and_max():
         "ru.ozon.app.android",
         "com.wildberries.ru",
         "ru.oneme.app",
+        "ru.rostel",
+        "ru.gazprombank.android.mobilebank.app",
     ):
         assert required in packages, required
     assert len(packages) == len(set(packages)), "список без дублей"
