@@ -505,6 +505,16 @@ ANDROID_RU_PACKAGES = [
 
 def detect_platform(user_agent: str | None) -> str:
     ua = (user_agent or "").lower()
+    # K.O. Gateway говорит с панелями на диалекте Happ: `Happ/3.0 KOGateway/…
+    # (Android)`. Префикс совместимости не должен превращать наше приложение в
+    # iOS-клиент — иначе вместо wdttplus/AIVPN приходит loopback-профиль.
+    if "kogateway" in ua or "rawline" in ua:
+        ua = re.sub(r"happ/[\d.]+", " ", ua)
+        if re.search(r"windows|win64|wow64", ua):
+            return "windows"
+        if re.search(r"iphone|ipad|ios|darwin", ua):
+            return "ios"
+        return "android"
     for pattern in IOS_STRONG_PATTERNS:
         if re.search(pattern, ua, re.IGNORECASE):
             return "ios"
