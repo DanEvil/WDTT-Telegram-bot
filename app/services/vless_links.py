@@ -35,6 +35,15 @@ XRAY_USER_AGENT_MARKERS = (
 # Query switches that force the link list regardless of user agent.
 XRAY_FORMAT_VALUES = {"vless", "base64", "xray", "links", "legacy"}
 
+# Clients that must always receive the full multi-protocol profile. The K.O.
+# Gateway app introduces itself as `Happ/3.0 KOGateway/… (Android)` because the
+# Happ panel dialect is what most subscriptions expect, so the generic "happ"
+# marker above would otherwise downgrade it to the vless:// list and hide
+# WDTT, AIVPN and MRTT from its profile screen.
+SINGBOX_FULL_UA_MARKERS = (
+    "kogateway",
+)
+
 
 def wants_vless_links(user_agent: str | None, requested_format: str | None = None) -> bool:
     """True when the caller should receive the vless:// list."""
@@ -42,6 +51,8 @@ def wants_vless_links(user_agent: str | None, requested_format: str | None = Non
     if fmt in XRAY_FORMAT_VALUES:
         return True
     ua = (user_agent or "").lower()
+    if any(marker in ua for marker in SINGBOX_FULL_UA_MARKERS):
+        return False
     return any(marker in ua for marker in XRAY_USER_AGENT_MARKERS)
 
 
