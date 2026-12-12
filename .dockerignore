@@ -10,9 +10,13 @@ __pycache__
 *.sqlite*
 *.log
 *.bak
+*.bak.*
 *.apk
 *.exe
 *.zip
+# downloads/ is a bind mount on the host; copying it into the image only
+# bloats the build context and has filled the disk before.
+downloads/
 .env
 .env.*
 !.env.example
