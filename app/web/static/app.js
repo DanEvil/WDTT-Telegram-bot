@@ -135,14 +135,9 @@
   }
 
   /* ---------- вход / регистрация ---------- */
-  function loginHtml() {
-    return headHtml('Вход в личный кабинет', 'K.O. Gateway') +
-      `<div class="card" style="max-width:420px;margin:2rem auto">
-        <div class="tabs">
-          <button class="tab active" onclick="showLoginForm()">Вход</button>
-          <button class="tab" onclick="showRegisterForm()">Регистрация</button>
-        </div>
-        <div id="login-form">
+  function authFormsHtml() {
+    return `
+        <div id="login-form" style="display:none">
           <form id="form-login">
             <label>Email</label>
             <input type="email" id="le-mail" placeholder="you@example.com" autocomplete="username" required>
@@ -167,20 +162,50 @@
             <p class="note">Уже есть аккаунт? <a class="link" onclick="showLoginForm()">Войти</a></p>
             <div class="err" id="re-err"></div>
           </form>
+        </div>`;
+  }
+
+  function loginHtml() {
+    return headHtml('K.O. Gateway', 'Быстрый VPN на WDTT и AIVPN') +
+      `<div class="card guest-hero" style="max-width:460px;margin:0 auto">
+        <div class="hero-title">Личный кабинет</div>
+        <p class="hero-sub">Войдите в аккаунт или создайте новый — подписка, ключи и оплата в одном месте.</p>
+        <div class="auth-choice" id="auth-choice">
+          <button class="btn" onclick="showLoginForm()">Войти</button>
+          <button class="btn secondary" onclick="showRegisterForm()">Зарегистрироваться</button>
         </div>
+        ${authFormsHtml()}
+      </div>` +
+      `<div class="card" style="max-width:460px;margin:14px auto 0">
+        <h3>📲 Приложение</h3>
+        <div class="app-grid">
+          <a class="app-card" href="/download/apk" download>
+            <span class="app-ico">🤖</span><span>Android (APK)</span><span class="app-sub">K.O. Gateway · ARM64</span>
+          </a>
+          <a class="app-card" href="/download" target="_blank" rel="noopener">
+            <span class="app-ico">📲</span><span>iPhone / iPad</span><span class="app-sub">Инструкции и клиенты</span>
+          </a>
+        </div>
+        <p class="note">Скачать приложение можно без регистрации. Аккаунт нужен для подписки и ключей подключения.</p>
+      </div>` +
+      `<div class="card" style="max-width:460px;margin:14px auto 2rem">
+        <h3>💳 Тарифы</h3>
+        <div id="guest-plans"><p class="note">Загружаем тарифы…</p></div>
       </div>`;
   }
 
   function showLoginForm() {
+    const choice = document.getElementById('auth-choice');
+    if (choice) choice.style.display = 'none';
     document.getElementById('login-form').style.display = 'block';
     document.getElementById('register-form').style.display = 'none';
-    document.querySelectorAll('.tabs button').forEach((b, i) => b.classList.toggle('active', i === 0));
   }
 
   function showRegisterForm() {
+    const choice = document.getElementById('auth-choice');
+    if (choice) choice.style.display = 'none';
     document.getElementById('login-form').style.display = 'none';
     document.getElementById('register-form').style.display = 'block';
-    document.querySelectorAll('.tabs button').forEach((b, i) => b.classList.toggle('active', i === 1));
   }
 
   async function handleLogin(e) {
@@ -262,6 +287,26 @@
       plansData = null;
     }
     renderPlans();
+  }
+
+  async function loadGuestPlans() {
+    const el = document.getElementById('guest-plans');
+    if (!el) return;
+    try {
+      const data = await api('/api/plans');
+      const plans = (data && data.plans) || [];
+      el.innerHTML = plans.length ? plans.map((p) => `
+        <div class="plan-row">
+          <div class="plan-info">
+            <div class="plan-name">${esc(planLabel(p))}</div>
+            <div class="plan-desc">${p.days} дней · до ${p.max_devices} устройств</div>
+          </div>
+          <div class="plan-price">${Math.round(p.price)}&nbsp;₽</div>
+          <button class="btn sm" onclick="showLoginForm();window.scrollTo({top:0,behavior:'smooth'})">Выбрать</button>
+        </div>`).join('') : '<p class="note">Тарифы временно недоступны.</p>';
+    } catch (_) {
+      el.innerHTML = '<p class="note">Тарифы временно недоступны — попробуйте позже.</p>';
+    }
   }
 
   function planLabel(p) {
@@ -468,6 +513,7 @@
     }
     if (app) app.innerHTML = html;
     if (authed) loadPlans();
+    if (!authed && !isTelegramWebApp()) loadGuestPlans();
 
     // привязка обработчиков после рендера
     document.getElementById('form-login')?.addEventListener('submit', handleLogin);

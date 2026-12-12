@@ -701,6 +701,15 @@ select:disabled { opacity: .5; }
   background: rgba(255, 255, 255, .09);
   color: var(--text);
 }
+.auth-choice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 16px 0 4px;
+}
+.auth-choice .btn { width: 100%; }
+.guest-hero .hero-title { margin-bottom: 6px; }
+.guest-hero .hero-sub { margin-bottom: 4px; }
 
 .card form label {
   display: block;
